@@ -1,0 +1,242 @@
+import random
+import string
+
+
+# Excepciones personalizadas para los errores del juego.
+class LongitudInvalidaError(Exception):
+    """Se lanza cuando la longitud no está dentro del rango permitido."""
+    pass
+
+
+class DatoNoNumericoError(Exception):
+    """Se lanza cuando el usuario no ingresa un número entero."""
+    pass
+
+
+class ContrasenaIncorrectaError(Exception):
+    """Se lanza cuando una contraseña no cumple las condiciones."""
+    pass
+
+
+class LongitudMaximaAlcanzadaError(Exception):
+    """Se lanza cuando se supera la cantidad de caracteres disponibles."""
+    pass
+
+
+class Contrasena:
+    """Genera contraseñas aleatorias y comprueba si son válidas."""
+
+    MAYUSCULAS = string.ascii_uppercase
+    MINUSCULAS = string.ascii_lowercase
+    NUMEROS = string.digits
+    ESPECIALES = "¿¡?=)(/¨*+-%&$#!"
+
+    CARACTERES_DISPONIBLES = (
+        MAYUSCULAS + MINUSCULAS + NUMEROS + ESPECIALES
+    )
+
+    def __init__(self, longitud):
+        if longitud < 8:
+            raise LongitudInvalidaError(
+                "La longitud mínima debe ser de 8 caracteres."
+            )
+
+        if longitud > len(self.CARACTERES_DISPONIBLES):
+            raise LongitudMaximaAlcanzadaError(
+                "La longitud supera los caracteres disponibles sin repetición."
+            )
+
+        self.longitud = longitud
+
+    def generar(self):
+        """Genera una contraseña que cumple todos los requisitos."""
+        # Se elige al menos un carácter de cada categoría obligatoria.
+        caracteres = [
+            random.choice(self.MAYUSCULAS),
+            random.choice(self.MINUSCULAS),
+            random.choice(self.NUMEROS),
+            random.choice(self.ESPECIALES),
+        ]
+
+        # Se agregan caracteres distintos a los elegidos inicialmente.
+        restantes = [
+            caracter
+            for caracter in self.CARACTERES_DISPONIBLES
+            if caracter not in caracteres
+        ]
+
+        cantidad_restante = self.longitud - len(caracteres)
+        caracteres.extend(random.sample(restantes, cantidad_restante))
+
+        # Se mezclan para que las categorías no aparezcan en orden fijo.
+        random.shuffle(caracteres)
+
+        return "".join(caracteres)
+
+    @classmethod
+    def validar(cls, valor):
+        """Devuelve True si el valor cumple todas las condiciones."""
+        if len(valor) < 8:
+            return False
+
+        if len(set(valor)) != len(valor):
+            return False
+
+        if not any(caracter in cls.MAYUSCULAS for caracter in valor):
+            return False
+
+        if not any(caracter in cls.MINUSCULAS for caracter in valor):
+            return False
+
+        if not any(caracter in cls.NUMEROS for caracter in valor):
+            return False
+
+        if not any(caracter in cls.ESPECIALES for caracter in valor):
+            return False
+
+        if any(
+            caracter not in cls.CARACTERES_DISPONIBLES
+            for caracter in valor
+        ):
+            return False
+
+        return True
+
+
+class Cofre:
+    """Clase base de los cofres. Define una operación común."""
+
+    nombre = "Cofre"
+    puntos = 0
+
+    def abrir(self):
+        """Método que las clases hijas redefinen."""
+        return self.nombre, self.puntos
+
+
+class CofreComun(Cofre):
+    """Cofre común que entrega 10 puntos."""
+
+    nombre = "Común"
+    puntos = 10
+
+
+class CofreRaro(Cofre):
+    """Cofre raro que entrega 25 puntos."""
+
+    nombre = "Raro"
+    puntos = 25
+
+
+class CofreLegendario(Cofre):
+    """Cofre legendario que entrega 50 puntos."""
+
+    nombre = "Legendario"
+    puntos = 50
+
+
+class CofreMaldito(Cofre):
+    """Cofre maldito que resta 20 puntos."""
+
+    nombre = "Maldito"
+    puntos = -20
+
+
+class JuegoCazador:
+    """Controla las rondas, el puntaje y los errores."""
+
+    def __init__(self):
+        self.puntaje = 0
+        self.cofres_validos = [
+            CofreComun(),
+            CofreRaro(),
+            CofreLegendario(),
+        ]
+
+    def pedir_longitud(self):
+        """Solicita y valida la longitud ingresada por el usuario."""
+        entrada = input("Ingresa la longitud de la contraseña: ")
+
+        try:
+            longitud = int(entrada)
+        except ValueError as error:
+            raise DatoNoNumericoError(
+                "Debes ingresar un número entero."
+            ) from error
+
+        if longitud < 8:
+            raise LongitudInvalidaError(
+                "La longitud mínima permitida es 8."
+            )
+
+        if longitud > len(Contrasena.CARACTERES_DISPONIBLES):
+            raise LongitudMaximaAlcanzadaError(
+                "La longitud excede los caracteres disponibles."
+            )
+
+        return longitud
+
+    def obtener_cofre(self, contrasena):
+        """Valida la contraseña y selecciona el cofre correspondiente."""
+        if not Contrasena.validar(contrasena):
+            raise ContrasenaIncorrectaError(
+                "La contraseña no cumple los requisitos."
+            )
+
+        return random.choice(self.cofres_validos)
+
+    def jugar_ronda(self):
+        """Ejecuta una ronda del juego."""
+        longitud = self.pedir_longitud()
+        generador = Contrasena(longitud)
+        contrasena = generador.generar()
+
+        print(f"\nContraseña generada: {contrasena}")
+
+        try:
+            cofre = self.obtener_cofre(contrasena)
+        except ContrasenaIncorrectaError as error:
+            print(f"Validación: {error}")
+            cofre = CofreMaldito()
+
+        # Polimorfismo: cada objeto cofre responde a abrir()
+        # con su propio nombre y valor de puntos.
+        nombre, puntos = cofre.abrir()
+        self.puntaje += puntos
+
+        print(f"Cofre obtenido: {nombre}")
+        print(f"Puntos de la ronda: {puntos:+}")
+        print(f"Puntaje acumulado: {self.puntaje}")
+
+    def iniciar(self):
+        """Permite repetir rondas hasta que el usuario decida salir."""
+        print("=== Cazador de Contraseñas ===")
+
+        while True:
+            try:
+                self.jugar_ronda()
+            except DatoNoNumericoError as error:
+                print(f"\nError: {error}")
+            except LongitudInvalidaError as error:
+                print(f"\nError: {error}")
+            except LongitudMaximaAlcanzadaError as error:
+                print(f"\nError: {error}")
+
+            continuar = input(
+                "\n¿Deseas jugar otra ronda? Escribe s o n: "
+            ).strip().lower()
+
+            while continuar not in ("s", "n"):
+                print("Respuesta inválida. Escribe solamente s o n.")
+                continuar = input(
+                    "¿Deseas jugar otra ronda? (s/n): "
+                ).strip().lower()
+
+            if continuar == "n":
+                print(f"\nJuego finalizado. Puntaje final: {self.puntaje}")
+                break
+
+
+if __name__ == "__main__":
+    juego = JuegoCazador()
+    juego.iniciar()
